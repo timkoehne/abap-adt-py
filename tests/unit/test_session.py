@@ -1,6 +1,8 @@
 import pytest
+import requests
 
 from abap_adt_py import http_request
+from abap_adt_py.exceptions import AuthenticationError
 from abap_adt_py.adt_client import AdtClient
 from abap_adt_py.api import login
 from helpers import PARAMS, FakeResponse
@@ -114,6 +116,52 @@ def test_login_always_fetches_a_new_token(monkeypatch):
     assert sent[0]["csrf_token"] == "fetch"
     # logging in must not try to log in again
     assert not sent[0]["refresh_csrf_token"]
+
+
+class CookieSession(ScriptedSession):
+    """A session that still holds cookies of an earlier session."""
+
+    def __init__(self, cookies, *responses):
+        super().__init__(*responses)
+        self.cookies = requests.cookies.RequestsCookieJar()
+        for name in cookies:
+            self.cookies.set(name, "old")
+
+
+def test_login_drops_stale_cookies_and_tries_once_more():
+    # an expired logon ticket makes SAP refuse the login although the password is right (HMskiCheckValidity)
+    session = CookieSession(["MYSAPSSO2", "SAP_SESSIONID_A4H_001"],
+                            FakeResponse(401, "Logon failed"), FakeResponse(200, headers={"x-csrf-token": "fresh"}))
+    assert login.login({**PARAMS, "session": session}) == "fresh"
+    assert len(session.cookies) == 0
+    assert session.tokens == ["fetch", "fetch"]
+
+
+def test_login_without_cookies_is_not_repeated():
+    # a wrong password: one request, one failed logon
+    session = CookieSession([], FakeResponse(401, "Logon failed"), FakeResponse(200, headers={"x-csrf-token": "x"}))
+    with pytest.raises(AuthenticationError):
+        login.login({**PARAMS, "session": session})
+    assert session.tokens == ["fetch"]
+
+
+def test_login_is_repeated_only_once():
+    session = CookieSession(["MYSAPSSO2"], FakeResponse(401, "Logon failed"), FakeResponse(401, "Logon failed"))
+    with pytest.raises(AuthenticationError):
+        login.login({**PARAMS, "session": session})
+    assert session.tokens == ["fetch", "fetch"]
+
+
+def test_timed_out_session_with_expired_ticket_reconnects():
+    # 2026-11-15: an idle session (400) whose new login first got 401 because of the expired logon ticket
+    timed_out = FakeResponse(400, "Session Timed Out or Not Found")
+    session = CookieSession(["MYSAPSSO2"], timed_out, FakeResponse(401, "Logon failed"),
+                            FakeResponse(200, headers={"x-csrf-token": "fresh"}), FakeResponse(200, "ok"))
+    c = client()
+    c.session = session
+    response = http_request.request(c.build_request_parameters(), "/sap/bc/adt/x", "POST", "", {})
+    assert response.text == "ok"
+    assert session.tokens == ["fetch", "fetch", "fetch", "fresh"]
 
 
 def client(**kwargs):

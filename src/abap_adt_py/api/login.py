@@ -11,13 +11,25 @@ def login(http_request_parameters: HttpRequestParameters) -> str:
         "csrf_token": "fetch",
         "refresh_csrf_token": None,
     }
-    response = request(
-        http_request_parameters=http_request_parameters,
-        uri="/sap/bc/adt/compatibility/graph",
-        method="GET",
-        body="",
-        params={},
-    )
+    def fetch():
+        return request(
+            http_request_parameters=http_request_parameters,
+            uri="/sap/bc/adt/compatibility/graph",
+            method="GET",
+            body="",
+            params={},
+        )
+
+    response = fetch()
+
+    # The session still sends the cookies of the expired session, among them the logon ticket (MYSAPSSO2, valid for
+    # some hours). SAP checks an expired ticket before the basic credentials and refuses with 401 although user and
+    # password are right; without the cookies the same request logs in. Retried only when cookies were sent, so a wrong
+    # password still counts as one failed logon.
+    cookies = getattr(http_request_parameters.get("session"), "cookies", None)
+    if response.status_code == 401 and cookies:
+        cookies.clear()
+        response = fetch()
 
     if response.status_code == 200:
         csrf_token = response.headers.get("x-csrf-token")
