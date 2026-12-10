@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.6
+
+### Added
+- `create_package` takes `record_changes`. By default changes are recorded for every software component but `LOCAL`, as before; pass `False` for a local component of another name (e.g. `ZLOCAL`, local ABAP for Cloud Development), which refuses change recording.
+
+### Fixed
+- A login that SAP refuses with 401 while the session still sends the cookies of an expired session is repeated once without them. SAP checks an expired logon ticket (`MYSAPSSO2`) before the basic credentials and refused the login although user and password were right. A login that sent no cookies is not repeated, so a wrong password still counts as one failed logon.
+
 ## 0.3.5
 
 ### Added
