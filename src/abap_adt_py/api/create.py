@@ -253,11 +253,16 @@ def create_package(
     software_component: Optional[str] = None,
     transport_layer: str = "",
     transport: Optional[str] = None,
+    record_changes: Optional[bool] = None,
 ) -> bool:
+    """record_changes: None records changes for every software component but LOCAL. A local component of another
+    name (e.g. ZLOCAL, a local ABAP for Cloud component) refuses change recording: pass False for it."""
 
     if software_component is None:
         software_component = "LOCAL" if name.startswith("$") else "HOME"
-    record_changes = "false" if software_component == "LOCAL" else "true"
+    if record_changes is None:
+        record_changes = software_component != "LOCAL"
+    record_changes = "true" if record_changes else "false"
 
     body = f"""<?xml version="1.0" encoding="UTF-8"?>
     <pak:package xmlns:pak="http://www.sap.com/adt/packages"

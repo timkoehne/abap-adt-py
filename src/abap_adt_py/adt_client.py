@@ -356,6 +356,7 @@ class AdtClient:
         software_component: Optional[str] = None,
         transport_layer: str = "",
         transport: Optional[str] = None,
+        record_changes: Optional[bool] = None,
     ) -> bool:
         http_request_parameters = self.build_request_parameters()
         response = create_package(
@@ -368,6 +369,7 @@ class AdtClient:
             software_component,
             transport_layer,
             transport,
+            record_changes,
         )
         return response
 

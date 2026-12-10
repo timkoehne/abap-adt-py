@@ -111,6 +111,19 @@ def test_create_transportable_package(fake_sap):
     assert transport.find(f"{PAK}transportLayer").get(f"{PAK}name") == "ZDEV"
 
 
+def test_create_package_in_local_cloud_component(fake_sap):
+    # ZLOCAL: a local ABAP for Cloud software component, which refuses change recording
+    calls = fake_sap(create, FakeResponse(201))
+    create.create_package(
+        PARAMS, "ZPKG_CLOUD", "Cloud", "DEVELOPER", parent="ZLOCAL", software_component="ZLOCAL", record_changes=False
+    )
+
+    root = parse(calls[0]["body"])
+    assert root.find(f"{PAK}attributes").get(f"{PAK}recordChanges") == "false"
+    assert root.find(f"{PAK}superPackage").get(f"{ADTCORE}name") == "ZLOCAL"
+    assert root.find(f"{PAK}transport/{PAK}softwareComponent").get(f"{PAK}name") == "ZLOCAL"
+
+
 def test_create_package_failure_raises(fake_sap):
     fake_sap(create, FakeResponse(400, "Change recording must be activated"))
     with pytest.raises(Exception, match="Change recording"):
